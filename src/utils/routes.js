@@ -1,0 +1,18 @@
+export const ROUTES = {
+  SPLASH: '/',
+  ONBOARDING: '/onboarding',
+  LOGIN: '/login',
+  REGISTER: '/register',
+  VERIFY_OTP: '/verify-otp',
+  FORGOT_PASSWORD: '/forgot-password',
+  RESET_PASSWORD_OTP: '/reset-password/verify-otp',
+  RESET_PASSWORD: '/reset-password',
+  HOME: '/home',
+  EXPLORE: '/explore',
+  DANGER_ZONES: '/danger-zones',
+  COMPANION: '/companion',
+  SOS: '/sos',
+  JOURNEY: '/journey',
+  PROFILE: '/profile',
+  NOTIFICATIONS: '/notifications',
+}

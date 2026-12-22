@@ -1,0 +1,31 @@
+{
+  "name": "safepath-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SafePath AI authentication backend using Express.js, Mongoose, bcryptjs, crypto OTPs, Resend, and HttpOnly cookie sessions",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "@photostructure/tz-lookup": "^11.8.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "mongoose": "^9.13.6",
+    "opening_hours": "^3.16.0",
+    "resend": "^4.1.2"
+  },
+  "devDependencies": {
+    "supertest": "^7.0.0"
+  }
+}
