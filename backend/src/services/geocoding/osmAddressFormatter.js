@@ -78,16 +78,29 @@ export function buildShortLabelFromParts({
     parts.push(trimmedHouse ? `${trimmedHouse} ${trimmedRoad}` : trimmedRoad)
   }
 
-  const area = trimmedLocality || trimmedCity
-  if (area && !parts.includes(area)) {
-    parts.push(area)
+  const isAdministrativeWard = /^(ward|zone)\s+\d+/i.test(trimmedLocality)
+  if (
+    trimmedLocality &&
+    !isAdministrativeWard &&
+    !parts.includes(trimmedLocality)
+  ) {
+    parts.push(trimmedLocality)
+  }
+  if (trimmedCity && !parts.includes(trimmedCity)) {
+    parts.push(trimmedCity)
+  } else if (
+    isAdministrativeWard &&
+    trimmedLocality &&
+    !parts.includes(trimmedLocality)
+  ) {
+    parts.push(trimmedLocality)
   }
   if (trimmedCountry && !parts.includes(trimmedCountry)) {
     parts.push(trimmedCountry)
   }
 
   if (parts.length > 0) {
-    return parts.join(', ')
+    return parts.slice(0, 3).join(', ')
   }
 
   return String(fallback || 'Selected location')
@@ -96,6 +109,32 @@ export function buildShortLabelFromParts({
     .map((s) => s.trim())
     .filter(Boolean)
     .join(', ')
+}
+
+/**
+ * Expands canonical local OSM abbreviations (e.g. T. Nagar -> Thyagaraya Nagar)
+ * cleanly without inventing fixed coordinates.
+ */
+export function canonicalizeOsmSearchQuery(rawQuery) {
+  const trimmed = String(rawQuery || '').trim()
+  const parts = trimmed.split(',')
+  const primary = String(parts[0] || '').trim()
+  const rest = parts.slice(1).join(',').trim()
+
+  if (/^t\.?\s*nagar$/i.test(primary)) {
+    const expandedPrimary = 'Thyagaraya Nagar'
+    return {
+      queryForUpstream: rest
+        ? `${expandedPrimary}, ${rest}`
+        : `${expandedPrimary}, Chennai`,
+      expandedPrimary,
+    }
+  }
+
+  return {
+    queryForUpstream: trimmed,
+    expandedPrimary: '',
+  }
 }
 
 function normalizeNominatimBounds(rawBox) {
@@ -228,7 +267,8 @@ function scoreCandidateRelevance(item, primaryTerms, queryTokens) {
   }
 
   if (
-    normCategory === 'place' &&
+    normCategory === 'place' ||
+    normCategory === 'administrative' ||
     ['suburb', 'neighbourhood', 'quarter', 'city', 'town', 'village', 'locality'].includes(normType)
   ) {
     score += 55
@@ -236,10 +276,16 @@ function scoreCandidateRelevance(item, primaryTerms, queryTokens) {
     score += 48
   } else if (
     normCategory === 'railway' ||
+    normCategory === 'public_transport' ||
     (normCategory === 'highway' && normType === 'bus_stop')
   ) {
     score += 20
-  } else if (normCategory === 'office' || normCategory === 'building') {
+  } else if (
+    normCategory === 'office' ||
+    normCategory === 'building' ||
+    normCategory === 'highway' ||
+    normType === 'street'
+  ) {
     score -= 10
   }
 

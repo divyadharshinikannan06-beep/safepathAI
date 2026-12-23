@@ -163,7 +163,7 @@ test('Photon provider normalizes GeoJSON features, ranks Chennai neighborhoods a
   assert.equal(velacheryRes.body.source, 'photon')
   assert.equal(velacheryRes.body.results.length, 2)
   assert.equal(velacheryRes.body.results[0].name, 'Velachery')
-  assert.equal(velacheryRes.body.results[0].shortLabel, 'Velachery, Adyar, India')
+  assert.equal(velacheryRes.body.results[0].shortLabel, 'Velachery, Adyar, Chennai')
   assert.deepEqual(velacheryRes.body.results[0].boundingBox, {
     south: 12.965,
     west: 80.205,
@@ -401,12 +401,46 @@ test('Geoapify & LocationIQ cloud-permitted adapters auto-prioritize when keyed,
         if (target.includes('/reverse')) {
           return new Response('Geoapify temporary error', { status: 503 })
         }
+        if (target.includes('Thyagaraya')) {
+          return createJsonResponse({
+            results: [
+              {
+                place_id: 'geo_tn_noise',
+                name: 'T. K. S. Nagar Main Road',
+                district: 'Ward 6',
+                city: 'Chennai',
+                country: 'India',
+                country_code: 'in',
+                lat: 13.1779,
+                lon: 80.2984,
+                formatted: 'T. K. S. Nagar Main Road, Chennai, India',
+                category: 'highway',
+                result_type: 'street',
+              },
+              {
+                place_id: 'geo_tn_real',
+                name: 'Thiyagaraya Nagar',
+                suburb: 'T. Nagar',
+                district: 'Zone 10 Kodambakkam',
+                city: 'Chennai',
+                state: 'Tamil Nadu',
+                country: 'India',
+                country_code: 'in',
+                lat: 13.0418,
+                lon: 80.2341,
+                formatted: 'Thiyagaraya Nagar, Chennai, Tamil Nadu, India',
+                category: 'administrative',
+                result_type: 'suburb',
+              },
+            ],
+          })
+        }
         return createJsonResponse({
           results: [
             {
               place_id: 'geo_123',
               name: 'Guindy',
-              suburb: 'Guindy',
+              district: 'Ward 160',
               city: 'Chennai',
               state: 'Tamil Nadu',
               country: 'India',
@@ -454,11 +488,24 @@ test('Geoapify & LocationIQ cloud-permitted adapters auto-prioritize when keyed,
   assert.equal(searchRes.body.source, 'geoapify')
   assert.match(searchRes.body.attribution, /Geoapify/)
   assert.equal(searchRes.body.results[0].name, 'Guindy')
+  assert.equal(searchRes.body.results[0].shortLabel, 'Guindy, Chennai, India')
   assert.deepEqual(searchRes.body.results[0].location, {
     lat: 13.0067,
     lng: 80.2206,
   })
   assert.ok(requestedUrls[0].includes('apiKey=geoapify_secret_test_key'))
+
+  const tNagarSearchRes = await agent
+    .post('/api/maps/search')
+    .set('Origin', 'http://localhost:5173')
+    .set('X-CSRF-Token', csrf)
+    .send({ query: 'T. Nagar, Chennai', limit: 3 })
+  assert.equal(tNagarSearchRes.status, 200)
+  assert.equal(tNagarSearchRes.body.results[0].name, 'Thiyagaraya Nagar')
+  assert.deepEqual(tNagarSearchRes.body.results[0].location, {
+    lat: 13.0418,
+    lng: 80.2341,
+  })
 
   // Geoapify 503 on reverse should fall back cleanly to LocationIQ without leaking keys
   const revRes = await agent

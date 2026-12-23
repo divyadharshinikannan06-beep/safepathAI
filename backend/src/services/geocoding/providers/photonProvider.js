@@ -2,6 +2,7 @@ import { createRateLimitedQueue } from '../../osmHttpClient.js'
 import {
   buildGeneralizedAreaLabel,
   buildShortLabelFromParts,
+  canonicalizeOsmSearchQuery,
   rankNormalizedGeocodeResults,
 } from '../osmAddressFormatter.js'
 
@@ -20,29 +21,18 @@ const REGIONAL_SEARCH_BIAS_HINTS = Object.freeze([
 ])
 
 function buildPhotonQueryConfig(rawQuery) {
-  const parts = String(rawQuery || '').split(',')
-  const primary = String(parts[0] || '').trim()
-  const rest = parts.slice(1).join(',').trim()
-
-  let queryForPhoton = String(rawQuery || '').trim()
-  let expandedPrimary = ''
-
-  if (/^t\.?\s*nagar$/i.test(primary)) {
-    expandedPrimary = 'Thyagaraya Nagar'
-    queryForPhoton = rest
-      ? `${expandedPrimary}, ${rest}`
-      : `${expandedPrimary}, Chennai`
-  }
+  const { queryForUpstream, expandedPrimary } =
+    canonicalizeOsmSearchQuery(rawQuery)
 
   let inferredBias = null
   for (const hint of REGIONAL_SEARCH_BIAS_HINTS) {
-    if (hint.pattern.test(queryForPhoton)) {
+    if (hint.pattern.test(queryForUpstream)) {
       inferredBias = { lat: hint.lat, lng: hint.lng }
       break
     }
   }
 
-  return { queryForPhoton, expandedPrimary, inferredBias }
+  return { queryForPhoton: queryForUpstream, expandedPrimary, inferredBias }
 }
 
 function normalizePhotonExtent(extent) {

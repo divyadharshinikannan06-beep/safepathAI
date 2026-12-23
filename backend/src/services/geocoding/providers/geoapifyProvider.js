@@ -2,6 +2,8 @@ import { createRateLimitedQueue } from '../../osmHttpClient.js'
 import {
   buildGeneralizedAreaLabel,
   buildShortLabelFromParts,
+  canonicalizeOsmSearchQuery,
+  rankNormalizedGeocodeResults,
 } from '../osmAddressFormatter.js'
 
 const DEFAULT_GEOAPIFY_URL = 'https://api.geoapify.com/v1/geocode'
@@ -118,9 +120,13 @@ export function createGeoapifyProvider({
     baseUrl: resolvedBaseUrl,
 
     async search({ query, limit = 5, bias = null, signal }) {
+      const { queryForUpstream, expandedPrimary } =
+        canonicalizeOsmSearchQuery(query)
+      const upstreamLimit = Math.min(10, Math.max(limit * 2, 6))
+
       const params = new URLSearchParams({
-        text: query,
-        limit: String(limit),
+        text: queryForUpstream,
+        limit: String(upstreamLimit),
         format: 'json',
         lang: 'en',
         apiKey: trimmedKey,
@@ -141,7 +147,12 @@ export function createGeoapifyProvider({
       )
 
       const items = Array.isArray(payload?.results) ? payload.results : []
-      return items.map(normalizeGeoapifyItem).filter(Boolean)
+      const normalized = items.map(normalizeGeoapifyItem).filter(Boolean)
+      const ranked = rankNormalizedGeocodeResults(normalized, {
+        originalQuery: query,
+        expandedPrimary,
+      })
+      return ranked.slice(0, limit)
     },
 
     async reverse({ lat, lng, signal }) {

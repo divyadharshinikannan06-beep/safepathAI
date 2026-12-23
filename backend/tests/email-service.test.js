@@ -14,6 +14,12 @@ test('emailService refuses to simulate email delivery when Resend is unconfigure
     statusCode: 503,
   })
 
+  const liveClientInit = createEmailService({
+    resendApiKey: 're_mock_init_key',
+    resendFromEmail: 'SafePath AI <onboarding@resend.dev>',
+  })
+  assert.equal(liveClientInit.isConfigured(), true)
+
   await assert.rejects(
     () =>
       emailService.sendOtpEmail({

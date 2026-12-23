@@ -470,7 +470,7 @@ export function createOverpassService({
               'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
             },
             body: `data=${encodeURIComponent(overpassQuery)}`,
-            requestTimeoutMs: attemptUrls.length > 1 ? 8000 : undefined,
+            requestTimeoutMs: attemptUrls.length > 1 ? 6500 : undefined,
             signal,
           })
 

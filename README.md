@@ -310,7 +310,7 @@ npm --prefix backend audit --omit=dev
 - **Browser Foreground GPS & Timer Constraints:** Web geolocation and check-in countdowns pause when the browser tab is closed, backgrounded, or the phone screen locks.
 - **Consent & Non-Automatic Emergency Behavior:** Optional GPS snapshot defaults (`defaultShareLocationSnapshot: false`) remain opt-in only, and neither missed Journey check-ins nor Companion messages ever automatically dispatch emergency emails or dial `112`.
 - **Account Deletion Workflow:** Submitting a deletion request persists `deletionRequest.status = 'REQUESTED'` on `UserPreferences` for review/audit rather than executing immediate cascading hard deletes across collections.
-- **Backend Dependency & Security Audit (`mongoose@^9.13.6`):** Backend stores use `mongoose@9.13.6` (`mongodb@7.9.1`, `bson@7.4.0`), `{ returnDocument: 'after' }`, and async `.validate()`. Frontend `npm audit --omit=dev` reports **0 vulnerabilities**; backend `npm --prefix backend audit --omit=dev` reports **5 high-severity transitive advisories** in `resend@4.1.2 -> @react-email/render -> html-to-text -> htmlparser2 -> domutils` (upstream fix requires breaking major upgrade to `resend@6.51.0`). Requires Node `>=20.19.0`.
+- **Backend Dependency & Security Audit (`mongoose@^9.13.6`, `resend@^6.51.0`):** Backend stores use `mongoose@9.13.6` (`mongodb@7.9.1`, `bson@7.4.0`), `{ returnDocument: 'after' }`, and async `.validate()`, with `resend@6.51.0` resolving all transitive `domutils` advisories. Both frontend `npm audit --omit=dev` and backend `npm --prefix backend audit --omit=dev` report **0 vulnerabilities**. Requires Node `>=20.19.0`.
 
 ---
 
