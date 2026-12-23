@@ -139,7 +139,7 @@ All mutating endpoints (`POST`, `PUT`, `DELETE`) enforce Origin/Referer verifica
   - `POST /forgot-password`, `POST /password-reset/resend-otp`, `POST /password-reset/verify-otp`, `POST /password-reset/confirm`
 - **Maps & TAMORSI v1 (`/api/maps`, auth + CSRF + maps limiter):**
   - `GET /capabilities`
-  - `POST /search`, `POST /routes`, `POST /routes/analyze`, `POST /places/nearby`
+  - `POST /search`, `POST /reverse`, `POST /routes`, `POST /routes/analyze`, `POST /places/nearby`
 - **Community Safety Reports (`/api/safety-reports`, auth + CSRF):**
   - `GET /categories`, `GET /advisories`, `GET /`, `GET /:reportId/history`
   - `POST /` (submit report), `POST /:reportId/moderate` (moderator RBAC only)
@@ -170,7 +170,7 @@ All mutating endpoints (`POST`, `PUT`, `DELETE`) enforce Origin/Referer verifica
 - `SESSION_SECRET`, `OTP_HMAC_SECRET`, `CSRF_SECRET`, `RESET_TOKEN_SECRET` — Four distinct `>= 32`-character cryptographic secrets
 - `COOKIE_SECURE`, `COOKIE_SAME_SITE`
 - `BCRYPT_SALT_ROUNDS`, `SESSION_TTL_DAYS`, `OTP_EXPIRY_MINUTES`, `OTP_RESEND_COOLDOWN_SECONDS`, `OTP_MAX_ATTEMPTS`, `RESET_AUTH_EXPIRY_MINUTES`
-- `OSM_USER_AGENT`, `OSM_CONTACT_EMAIL`, `NOMINATIM_BASE_URL`, `OSRM_DRIVE_BASE_URL`, `OSRM_WALK_BASE_URL`, `OSRM_BICYCLE_BASE_URL`, `OVERPASS_API_URL`, `OVERPASS_FALLBACK_URLS`, `MAPS_REQUEST_TIMEOUT_MS`
+- `OSM_USER_AGENT`, `OSM_CONTACT_EMAIL`, `GEOCODING_PROVIDERS`, `PHOTON_BASE_URL`, `NOMINATIM_BASE_URL`, `OSRM_DRIVE_BASE_URL`, `OSRM_WALK_BASE_URL`, `OSRM_BICYCLE_BASE_URL`, `OVERPASS_API_URL`, `OVERPASS_FALLBACK_URLS`, `MAPS_REQUEST_TIMEOUT_MS`
 - `MODERATOR_EMAILS` — Comma-separated emails granted moderation rights on `/api/safety-reports/:reportId/moderate`
 - `AI_PROVIDER_MODE` (`auto` | `deterministic` | `ollama`), `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROBE_TIMEOUT_MS`, `AI_REQUEST_TIMEOUT_MS`, `GEMINI_API_KEY` *(optional future provider, currently disabled)*
 - `SOS_RETENTION_HOURS`, `SOS_DUPLICATE_WINDOW_SECONDS`, `JOURNEY_CHECKIN_GRACE_SECONDS`
@@ -306,11 +306,11 @@ npm --prefix backend audit --omit=dev
 - **MongoDB Atlas Network Allowlist:** Live Atlas connections require an active (unpaused) cluster, reachable TCP `27017`, and explicitly allowlisted backend IP addresses in Atlas Network Access.
 - **Resend Sandbox Restrictions:** With `onboarding@resend.dev`, external recipient delivery (OTPs to new users and SOS emails to external contacts) is rejected by Resend until a verified sender domain is configured.
 - **No Automated SMS or Background Web Push:** SMS SOS options open `sms:` drafts on the user's device; automated SMS gateways and background push alerts are not integrated.
-- **OpenStreetMap Data & Routing Constraints:** OSRM estimates travel duration without live traffic congestion; Overpass business/hospital `opening_hours` coverage varies regionally (e.g., ~7–8% tag completeness on sample Chennai corridors, labeling remaining POIs transparently as `Unknown`).
+- **OpenStreetMap Data & Routing Constraints:** Public OpenStreetMap Nominatim restricts or rejects shared cloud PaaS egress IPs (e.g., HTTP `629` on Render), so hosted production uses configurable multi-provider geocoding (`GEOCODING_PROVIDERS`, defaulting to `photon,nominatim` in production with policy cooldowns so restricted IPs are respected and not retried); public `photon.komoot.io` runs under fair-use without commercial SLA; OSRM estimates travel duration without live traffic congestion; Overpass mirrors (`overpass-api.de`, `lz4.overpass-api.de`, `overpass.private.coffee`) are community-operated and subject to capacity limits, while business/hospital `opening_hours` coverage varies regionally (labeling missing schedules honestly as `Unknown`, and keeping unavailable Overpass data separate from zero amenities).
 - **Browser Foreground GPS & Timer Constraints:** Web geolocation and check-in countdowns pause when the browser tab is closed, backgrounded, or the phone screen locks.
 - **Consent & Non-Automatic Emergency Behavior:** Optional GPS snapshot defaults (`defaultShareLocationSnapshot: false`) remain opt-in only, and neither missed Journey check-ins nor Companion messages ever automatically dispatch emergency emails or dial `112`.
 - **Account Deletion Workflow:** Submitting a deletion request persists `deletionRequest.status = 'REQUESTED'` on `UserPreferences` for review/audit rather than executing immediate cascading hard deletes across collections.
-- **Backend Dependency & Security Audit (`mongoose@^9.13.6`):** Backend stores use `mongoose@9.13.6` (`mongodb@7.9.1`, `bson@7.4.0`), `{ returnDocument: 'after' }`, and async `.validate()`. Both `npm audit --omit=dev` (frontend) and `npm --prefix backend audit --omit=dev` (backend) report **0 vulnerabilities**. Requires Node `>=20.19.0`.
+- **Backend Dependency & Security Audit (`mongoose@^9.13.6`):** Backend stores use `mongoose@9.13.6` (`mongodb@7.9.1`, `bson@7.4.0`), `{ returnDocument: 'after' }`, and async `.validate()`. Frontend `npm audit --omit=dev` reports **0 vulnerabilities**; backend `npm --prefix backend audit --omit=dev` reports **5 high-severity transitive advisories** in `resend@4.1.2 -> @react-email/render -> html-to-text -> htmlparser2 -> domutils` (upstream fix requires breaking major upgrade to `resend@6.51.0`). Requires Node `>=20.19.0`.
 
 ---
 

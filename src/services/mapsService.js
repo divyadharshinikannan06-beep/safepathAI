@@ -28,6 +28,14 @@ export async function searchOsmLocations({ query, limit = 5, bias }) {
   })
 }
 
+export async function reverseGeocodeCoordinates({ latitude, longitude, signal }) {
+  return apiRequest('/api/maps/reverse', {
+    method: 'POST',
+    body: { latitude, longitude },
+    signal,
+  })
+}
+
 export async function fetchComputedRoutes({
   origin,
   destination,

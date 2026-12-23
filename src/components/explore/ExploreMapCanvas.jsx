@@ -327,6 +327,8 @@ export function ExploreMapCanvas({
   recenterSignal,
   onRecenterClick,
   requestingLocation,
+  mapPickTarget = null,
+  onPickLocationOnMap = null,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -343,6 +345,8 @@ export function ExploreMapCanvas({
 
   const onSelectRouteRef = useRef(onSelectRoute)
   const onSelectPlaceRef = useRef(onSelectPlace)
+  const mapPickTargetRef = useRef(mapPickTarget)
+  const onPickLocationOnMapRef = useRef(onPickLocationOnMap)
 
   const [webglSupported] = useState(() => checkWebGLSupported())
   const [styleReady, setStyleReady] = useState(false)
@@ -352,7 +356,15 @@ export function ExploreMapCanvas({
   useEffect(() => {
     onSelectRouteRef.current = onSelectRoute
     onSelectPlaceRef.current = onSelectPlace
+    mapPickTargetRef.current = mapPickTarget
+    onPickLocationOnMapRef.current = onPickLocationOnMap
   })
+
+  useEffect(() => {
+    const canvas = mapRef.current?.getCanvas?.()
+    if (!canvas) return
+    canvas.style.cursor = mapPickTarget ? 'crosshair' : ''
+  }, [mapPickTarget])
 
   // Initialize MapLibre GL JS map once
   useEffect(() => {
@@ -506,9 +518,19 @@ export function ExploreMapCanvas({
           mapInstance.getCanvas().style.cursor = 'pointer'
         })
         mapInstance.on('mouseleave', layerId, () => {
-          mapInstance.getCanvas().style.cursor = ''
+          mapInstance.getCanvas().style.cursor = mapPickTargetRef.current
+            ? 'crosshair'
+            : ''
         })
       }
+
+      mapInstance.on('click', (event) => {
+        if (!mapPickTargetRef.current) return
+        const { lat, lng } = event.lngLat || {}
+        if (typeof lat === 'number' && typeof lng === 'number') {
+          onPickLocationOnMapRef.current?.({ lat, lng })
+        }
+      })
 
       setStyleReady(true)
     })

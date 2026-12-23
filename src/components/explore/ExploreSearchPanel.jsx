@@ -44,6 +44,9 @@ export function ExploreSearchPanel({
   onClearOrigin,
   onClearDestination,
   onUseCurrentLocation,
+  mapPickTarget = null,
+  onRequestMapPick,
+  onCancelMapPick,
   onSwap,
   onTravelModeChange,
   onDepartureModeChange,
@@ -102,6 +105,9 @@ export function ExploreSearchPanel({
                 allowCurrentLocation
                 onUseCurrentLocation={onUseCurrentLocation}
                 isCurrentLocationSelected={originIsCurrentLocation}
+                allowPickOnMap
+                isPickingOnMap={mapPickTarget === 'origin'}
+                onPickOnMap={() => onRequestMapPick?.('origin')}
                 requestingLocation={requestingLocation}
                 disabled={isComputingRoutes}
                 errorText={originError}
@@ -116,6 +122,9 @@ export function ExploreSearchPanel({
                 onClear={onClearDestination}
                 locationBias={locationBias}
                 leftIcon={<MapPin className="h-4 w-4 text-forest" />}
+                allowPickOnMap
+                isPickingOnMap={mapPickTarget === 'destination'}
+                onPickOnMap={() => onRequestMapPick?.('destination')}
                 disabled={isComputingRoutes}
                 errorText={destinationError}
               />
@@ -137,6 +146,28 @@ export function ExploreSearchPanel({
             Tap the search icon to pick from OpenStreetMap matches, or select{' '}
             <strong className="text-forest font-semibold">Find Routes</strong>.
           </p>
+
+          {mapPickTarget && (
+            <div
+              role="status"
+              className="rounded-[var(--radius-sm)] bg-sage/45 border border-muted-green/40 px-2.5 py-1.5 text-[11px] text-forest flex items-center justify-between gap-2"
+            >
+              <span>
+                Tap anywhere on the map to choose{' '}
+                <strong>
+                  {mapPickTarget === 'origin' ? 'starting point' : 'destination'}
+                </strong>
+                .
+              </span>
+              <button
+                type="button"
+                onClick={() => onCancelMapPick?.()}
+                className="font-semibold underline underline-offset-2 cursor-pointer shrink-0"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
 
           {locationNotice && (
             <p

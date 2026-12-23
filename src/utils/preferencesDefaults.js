@@ -77,7 +77,7 @@ export const SAFEPATH_HELP_TOPICS = [
     id: 'attribution',
     title: 'Map Data & Open-Source Attributions',
     body:
-      'Map data © OpenStreetMap contributors. Vector basemaps rendered via MapLibre GL JS and OpenFreeMap. Geocoding by Nominatim, routing by OSRM, POI queries via Overpass API, opening-hours parsing via opening_hours.js, icons by Lucide React, and email delivery via Resend.',
+      'Map data © OpenStreetMap contributors. Vector basemaps rendered via MapLibre GL JS and OpenFreeMap. Geocoding via Photon and Nominatim, routing by OSRM, POI queries via Overpass API, opening-hours parsing via opening_hours.js, icons by Lucide React, and email delivery via Resend.',
   },
 ]
 

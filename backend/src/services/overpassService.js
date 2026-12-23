@@ -6,12 +6,24 @@ const require = createRequire(import.meta.url)
 const OpeningHours = require('opening_hours')
 const tzLookup = require('@photostructure/tz-lookup')
 
-const DEFAULT_OVERPASS_URL = 'https://overpass.openstreetmap.fr/api/interpreter'
+const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 const PUBLIC_OVERPASS_MIRRORS = Object.freeze([
-  'https://overpass.openstreetmap.fr/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ])
+
+function getRateLimitDomainKey(rawUrl) {
+  try {
+    const hostname = new URL(rawUrl).hostname.toLowerCase()
+    if (hostname === 'overpass-api.de' || hostname.endsWith('.overpass-api.de')) {
+      return 'overpass-api.de'
+    }
+    return hostname
+  } catch {
+    return rawUrl
+  }
+}
 
 export const ESSENTIAL_SERVICE_CATEGORIES = Object.freeze({
   hospital: {
@@ -326,7 +338,7 @@ export function createOverpassService({
   apiUrl = DEFAULT_OVERPASS_URL,
   fallbackUrls,
   minIntervalMs = 1200,
-  cacheTtlMs = 10 * 60 * 1000,
+  cacheTtlMs = 15 * 60 * 1000,
   nowProvider = () => new Date(),
   sleepFn,
 }) {
@@ -343,9 +355,61 @@ export function createOverpassService({
     Boolean,
   )
 
+  const mirrorCooldownUntil = new Map()
+  let lastHealthyMirrorUrl = null
+
+  function getNowMs() {
+    return nowProvider().getTime()
+  }
+
+  function isMirrorCoolingDown(url) {
+    const nowMs = getNowMs()
+    const directUntil = mirrorCooldownUntil.get(url) || 0
+    const domainUntil =
+      mirrorCooldownUntil.get(`domain:${getRateLimitDomainKey(url)}`) || 0
+    return directUntil > nowMs || domainUntil > nowMs
+  }
+
+  function markMirrorFailure(url, error) {
+    const nowMs = getNowMs()
+    if (error?.code === 'MAPS_RATE_LIMITED') {
+      mirrorCooldownUntil.set(
+        `domain:${getRateLimitDomainKey(url)}`,
+        nowMs + 90 * 1000,
+      )
+    } else if (error?.code === 'MAPS_POLICY_ERROR') {
+      mirrorCooldownUntil.set(url, nowMs + 10 * 60 * 1000)
+    } else {
+      mirrorCooldownUntil.set(url, nowMs + 45 * 1000)
+    }
+  }
+
+  function getOrderedCandidateUrls() {
+    const available = []
+    const cooling = []
+
+    const prioritized = lastHealthyMirrorUrl
+      ? [
+          lastHealthyMirrorUrl,
+          ...candidateUrls.filter((u) => u !== lastHealthyMirrorUrl),
+        ]
+      : [...candidateUrls]
+
+    for (const url of prioritized) {
+      if (isMirrorCoolingDown(url)) {
+        cooling.push(url)
+      } else {
+        available.push(url)
+      }
+    }
+
+    // Prefer non-cooled mirrors; only revisit cooled non-policy mirrors as last resort
+    return available.length > 0 ? available : cooling
+  }
+
   const cache = createTtlCache({
     ttlMs: cacheTtlMs,
-    maxEntries: 150,
+    maxEntries: 200,
     nowProvider: () => nowProvider().getTime(),
   })
   const queue = createRateLimitedQueue({
@@ -384,9 +448,19 @@ export function createOverpassService({
     })
 
     const { payload, resolvedMirrorUrl } = await queue.schedule(async () => {
+      const attemptUrls = getOrderedCandidateUrls()
+      const triedRateLimitDomains = new Set()
       let lastError
-      for (let idx = 0; idx < candidateUrls.length; idx += 1) {
-        const targetUrl = candidateUrls[idx]
+
+      for (let idx = 0; idx < attemptUrls.length; idx += 1) {
+        const targetUrl = attemptUrls[idx]
+        const domainKey = getRateLimitDomainKey(targetUrl)
+
+        // Do not hit a second alias of the same Overpass operator after a 429 rate-limit response
+        if (triedRateLimitDomains.has(domainKey)) {
+          continue
+        }
+
         try {
           const jsonPayload = await httpClient.requestJson({
             serviceName: 'Overpass API',
@@ -396,7 +470,7 @@ export function createOverpassService({
               'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
             },
             body: `data=${encodeURIComponent(overpassQuery)}`,
-            requestTimeoutMs: candidateUrls.length > 1 ? 12000 : undefined,
+            requestTimeoutMs: attemptUrls.length > 1 ? 8000 : undefined,
             signal,
           })
 
@@ -417,15 +491,24 @@ export function createOverpassService({
             )
           }
 
+          lastHealthyMirrorUrl = targetUrl
           return { payload: jsonPayload, resolvedMirrorUrl: targetUrl }
         } catch (error) {
           lastError = error
+          if (error?.code === 'REQUEST_CANCELLED' || signal?.aborted) {
+            throw error
+          }
+          markMirrorFailure(targetUrl, error)
+          if (error?.code === 'MAPS_RATE_LIMITED') {
+            triedRateLimitDomains.add(domainKey)
+          }
           const retryable =
             error?.code === 'MAPS_UPSTREAM_ERROR' ||
             error?.code === 'MAPS_NETWORK_ERROR' ||
             error?.code === 'MAPS_INVALID_RESPONSE' ||
-            error?.code === 'MAPS_TIMEOUT'
-          if (!retryable || idx === candidateUrls.length - 1) {
+            error?.code === 'MAPS_TIMEOUT' ||
+            error?.code === 'MAPS_RATE_LIMITED'
+          if (!retryable || idx === attemptUrls.length - 1) {
             throw error
           }
         }

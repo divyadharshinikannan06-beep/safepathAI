@@ -11,6 +11,7 @@ import {
   analyzeTimeAwareRoutes,
   fetchMapsCapabilities,
   fetchNearbyEssentialServices,
+  reverseGeocodeCoordinates,
 } from '../services/mapsService'
 import { fetchExploreAdvisories } from '../services/safetyReportsService'
 import {
@@ -113,6 +114,8 @@ export function ExplorePage() {
 
   const [focusTarget, setFocusTarget] = useState(null)
   const [recenterSignal, setRecenterSignal] = useState(0)
+  const [mapPickTarget, setMapPickTarget] = useState(null)
+  const reverseReqIdRef = useRef({ origin: 0, destination: 0 })
 
   const [exploreAdvisories, setExploreAdvisories] = useState(null)
   const [advisoriesError, setAdvisoriesError] = useState('')
@@ -493,9 +496,43 @@ export function ExplorePage() {
     }
   }
 
+  const enrichReverseLabel = useCallback((slot, lat, lng, isCurrentLocation = false) => {
+    const reqId = (reverseReqIdRef.current[slot] || 0) + 1
+    reverseReqIdRef.current[slot] = reqId
+
+    reverseGeocodeCoordinates({ latitude: lat, longitude: lng })
+      .then((res) => {
+        if (reverseReqIdRef.current[slot] !== reqId) return
+        const resolvedLabel = res?.result?.shortLabel || res?.result?.areaLabel
+        if (!resolvedLabel) return
+        const formatted = isCurrentLocation
+          ? `GPS · ${resolvedLabel}`
+          : resolvedLabel
+        if (slot === 'origin') {
+          setOriginText(formatted)
+          setOriginWaypoint((prev) =>
+            prev?.type === 'coordinates'
+              ? { ...prev, label: formatted }
+              : prev,
+          )
+        } else {
+          setDestinationText(formatted)
+          setDestinationWaypoint((prev) =>
+            prev?.type === 'coordinates'
+              ? { ...prev, label: formatted }
+              : prev,
+          )
+        }
+      })
+      .catch(() => {
+        // Keep coordinate / GPS label cleanly if reverse geocoding is unavailable
+      })
+  }, [])
+
   const handleUseCurrentLocation = () => {
     setLocationNotice('')
     setOriginError('')
+    setMapPickTarget(null)
 
     if (geolocation.status === 'granted' && geolocation.coords) {
       setOriginText('Current location (GPS)')
@@ -505,6 +542,12 @@ export function ExplorePage() {
         longitude: geolocation.coords.longitude,
         isCurrentLocation: true,
       })
+      enrichReverseLabel(
+        'origin',
+        geolocation.coords.latitude,
+        geolocation.coords.longitude,
+        true,
+      )
       setRecenterSignal((signal) => signal + 1)
       return
     }
@@ -519,6 +562,7 @@ export function ExplorePage() {
           longitude: coords.longitude,
           isCurrentLocation: true,
         })
+        enrichReverseLabel('origin', coords.latitude, coords.longitude, true)
         setOriginError('')
         setRecenterSignal((signal) => signal + 1)
       },
@@ -528,6 +572,32 @@ export function ExplorePage() {
         )
       },
     })
+  }
+
+  const handlePickLocationOnMap = ({ lat, lng }) => {
+    const target = mapPickTarget
+    if (!target) return
+    setMapPickTarget(null)
+    const coordLabel = `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+    const nextWaypoint = {
+      type: 'coordinates',
+      latitude: lat,
+      longitude: lng,
+      label: coordLabel,
+      location: { lat, lng },
+      isCurrentLocation: false,
+    }
+    if (target === 'origin') {
+      setOriginText(coordLabel)
+      setOriginWaypoint(nextWaypoint)
+      setOriginError('')
+    } else {
+      setDestinationText(coordLabel)
+      setDestinationWaypoint(nextWaypoint)
+      setDestinationError('')
+    }
+    setFocusTarget({ lat, lng })
+    enrichReverseLabel(target, lat, lng, false)
   }
 
   const handleRecenterClick = () => {
@@ -701,6 +771,12 @@ export function ExplorePage() {
               setDestinationError('')
             }}
             onUseCurrentLocation={handleUseCurrentLocation}
+            mapPickTarget={mapPickTarget}
+            onRequestMapPick={(slot) => {
+              setLocationNotice('')
+              setMapPickTarget(slot)
+            }}
+            onCancelMapPick={() => setMapPickTarget(null)}
             onSwap={handleSwap}
             onTravelModeChange={handleTravelModeChange}
             onDepartureModeChange={handleDepartureModeChange}
@@ -734,6 +810,8 @@ export function ExplorePage() {
           recenterSignal={recenterSignal}
           onRecenterClick={handleRecenterClick}
           requestingLocation={geolocation.status === 'requesting'}
+          mapPickTarget={mapPickTarget}
+          onPickLocationOnMap={handlePickLocationOnMap}
         />
       </div>
 

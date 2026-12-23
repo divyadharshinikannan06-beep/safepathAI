@@ -536,7 +536,7 @@ test('Overpass service falls back cleanly when primary Overpass returns 502/HTML
     mapsFetch: async (url) => {
       const target = String(url)
       attemptedUrls.push(target)
-      if (target.includes('overpass.openstreetmap.fr')) {
+      if (target.includes('overpass-api.de') && !target.includes('lz4.')) {
         return new Response('<html>502 Bad Gateway</html>', {
           status: 502,
           headers: { 'Content-Type': 'text/html' },
@@ -565,12 +565,47 @@ test('Overpass service falls back cleanly when primary Overpass returns 502/HTML
 
   assert.equal(res.status, 200)
   assert.equal(attemptedUrls.length, 2)
-  assert.match(attemptedUrls[0], /overpass\.openstreetmap\.fr/)
-  assert.match(attemptedUrls[1], /maps\.mail\.ru/)
-  assert.equal(res.body.providerHost, 'maps.mail.ru')
+  assert.equal(attemptedUrls[0], 'https://overpass-api.de/api/interpreter')
+  assert.equal(attemptedUrls[1], 'https://lz4.overpass-api.de/api/interpreter')
+  assert.equal(res.body.providerHost, 'lz4.overpass-api.de')
   assert.equal(res.body.places[0].name, 'Mirror Hospital')
   assert.equal(res.body.places[0].openingLabel, 'Unknown')
   assert.equal(res.body.places[0].openingReason, 'MISSING_TAG')
+
+  // When primary FOSSGIS instance returns 429, skip lz4 alias and try independent private.coffee mirror
+  const rateLimitAttempted = []
+  const { app: rateApp } = await createOsmTestHarness({
+    mapsFetch: async (url) => {
+      const target = String(url)
+      rateLimitAttempted.push(target)
+      if (target.includes('overpass-api.de')) {
+        return createJsonResponse({ message: 'Rate limited' }, 429)
+      }
+      return createJsonResponse({
+        elements: [
+          {
+            type: 'node',
+            id: 888,
+            lat: 13.081,
+            lon: 80.271,
+            tags: { name: 'Fallback Clinic', amenity: 'hospital' },
+          },
+        ],
+      })
+    },
+  })
+  const { agent: rateAgent, csrf: rateCsrf } = await loginAgent(rateApp)
+  const rateFallbackRes = await rateAgent
+    .post('/api/maps/places/nearby')
+    .set('Origin', 'http://localhost:5173')
+    .set('X-CSRF-Token', rateCsrf)
+    .send({ latitude: 13.08, longitude: 80.27, categories: ['hospital'] })
+  assert.equal(rateFallbackRes.status, 200)
+  assert.deepEqual(rateLimitAttempted, [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ])
+  assert.equal(rateFallbackRes.body.providerHost, 'overpass.private.coffee')
 
   // Overpass JSON response containing remark error must fail with 502, never empty 200
   const { app: remarkApp } = await createOsmTestHarness({

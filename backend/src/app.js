@@ -27,7 +27,9 @@ import { createCompanionService } from './services/companion/companionService.js
 import { createEmailService } from './services/emailService.js'
 import { createHazardReportService } from './services/hazardReportService.js'
 import { createJourneyService } from './services/journeyService.js'
-import { createNominatimService } from './services/nominatimService.js'
+import { createGeocodingService } from './services/geocoding/geocodingService.js'
+import { createNominatimProvider } from './services/geocoding/providers/nominatimProvider.js'
+import { createPhotonProvider } from './services/geocoding/providers/photonProvider.js'
 import { createOsmHttpClient } from './services/osmHttpClient.js'
 import { createOsrmService } from './services/osrmService.js'
 import { createOtpService } from './services/otpService.js'
@@ -160,16 +162,36 @@ export function createApp({
     timeoutMs: config.mapsTimeoutMs,
     fetchImpl: mapsFetch,
   })
-  const nominatimService = createNominatimService({
-    httpClient: osmHttpClient,
-    baseUrl: config.nominatimBaseUrl,
-    contactEmail: config.osmContactEmail,
-    minIntervalMs: config.osmMinIntervalMs ?? 1100,
+  const geocodingProviderFactories = {
+    photon: () =>
+      createPhotonProvider({
+        httpClient: osmHttpClient,
+        baseUrl: config.photonBaseUrl,
+        minIntervalMs: config.osmMinIntervalMs ?? 1000,
+        nowProvider: () => nowProvider().getTime(),
+      }),
+    nominatim: () =>
+      createNominatimProvider({
+        httpClient: osmHttpClient,
+        baseUrl: config.nominatimBaseUrl,
+        contactEmail: config.osmContactEmail,
+        minIntervalMs: config.osmMinIntervalMs ?? 1100,
+        nowProvider: () => nowProvider().getTime(),
+      }),
+  }
+
+  const configuredProviders = (config.geocodingProviders || [])
+    .map((id) => geocodingProviderFactories[id]?.())
+    .filter(Boolean)
+
+  const geocodingService = createGeocodingService({
+    providers: configuredProviders,
     nowProvider: () => nowProvider().getTime(),
   })
+
   const osrmService = createOsrmService({
     httpClient: osmHttpClient,
-    nominatimService,
+    geocodingService,
     endpoints: {
       DRIVE: config.osrmDriveBaseUrl,
       WALK: config.osrmWalkBaseUrl,
@@ -191,7 +213,7 @@ export function createApp({
     nowProvider,
   })
   const mapsController = createMapsController({
-    nominatimService,
+    geocodingService,
     osrmService,
     overpassService,
     routeAnalysisService,

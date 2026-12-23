@@ -16,20 +16,26 @@ function createRequestAbortSignal(req, res) {
 
 /**
  * Creates Express route handlers for authenticated OpenStreetMap
- * (Nominatim, OSRM, Overpass) and Phase 6 time-aware route analysis requests.
+ * (Geocoding providers, OSRM, Overpass) and Phase 6 time-aware route analysis requests.
  */
 export function createMapsController({
-  nominatimService,
+  geocodingService,
+  nominatimService = null,
   osrmService,
   overpassService,
   routeAnalysisService,
 }) {
+  const resolvedGeocoder = geocodingService || nominatimService
+
   return {
     async getCapabilities(_req, res, next) {
       try {
         res.status(200).json({
           provider: 'openstreetmap',
           supportedTravelModes: osrmService.getSupportedTravelModes(),
+          geocodingProviders: resolvedGeocoder?.getConfiguredProviders
+            ? resolvedGeocoder.getConfiguredProviders()
+            : [],
           attribution: '© OpenStreetMap contributors',
         })
       } catch (error) {
@@ -40,10 +46,30 @@ export function createMapsController({
     async searchLocations(req, res, next) {
       const { signal, cleanup } = createRequestAbortSignal(req, res)
       try {
-        const result = await nominatimService.search({
+        const result = await resolvedGeocoder.search({
           query: req.body?.query,
           limit: req.body?.limit,
           bias: req.body?.bias,
+          signal,
+        })
+        if (!res.writableEnded) {
+          res.status(200).json(result)
+        }
+      } catch (error) {
+        if (!signal.aborted && !res.writableEnded) {
+          next(error)
+        }
+      } finally {
+        cleanup()
+      }
+    },
+
+    async reverseLocation(req, res, next) {
+      const { signal, cleanup } = createRequestAbortSignal(req, res)
+      try {
+        const result = await resolvedGeocoder.reverse({
+          latitude: req.body?.latitude,
+          longitude: req.body?.longitude,
           signal,
         })
         if (!res.writableEnded) {

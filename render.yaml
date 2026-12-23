@@ -21,6 +21,12 @@ services:
         value: deterministic
       - key: OSM_USER_AGENT
         value: SafePathAI/1.0 (hosted-production)
+      - key: GEOCODING_PROVIDERS
+        value: photon,nominatim
+      - key: PHOTON_BASE_URL
+        value: https://photon.komoot.io
+      - key: OVERPASS_API_URL
+        value: https://overpass-api.de/api/interpreter
       - key: MONGODB_URI
         sync: false
       - key: CORS_ORIGINS

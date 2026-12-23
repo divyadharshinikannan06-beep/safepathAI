@@ -38,6 +38,7 @@ function RouteComparisonCard({
   route,
   index,
   isSelected,
+  amenityDataStatus = 'OK',
   onSelectRoute,
   onSelectCorridorAmenity,
   selectedPlaceId,
@@ -123,24 +124,38 @@ function RouteComparisonCard({
         </div>
 
         {/* Time-aware corridor service summary chips */}
-        {counts.recordedCount !== undefined && (
+        {amenityDataStatus === 'UNAVAILABLE' ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-            <span className="px-2 py-0.5 rounded-full bg-ivory border border-border-subtle text-forest font-medium">
-              {counts.recordedCount} amenities
-              {typeof metrics.recordedPerKm === 'number'
-                ? ` (${metrics.recordedPerKm}/km)`
-                : ''}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-sage/55 text-forest font-semibold">
-              {counts.openCount} Expected open
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-peach/65 text-forest font-medium">
-              {counts.closedCount} Expected closed
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-ivory border border-border-subtle text-forest-muted">
-              {counts.unknownCount} Unknown
+            <span className="px-2 py-0.5 rounded-full bg-peach/55 border border-danger-soft/30 text-forest font-medium">
+              Corridor amenities unavailable (Overpass outage — not zero amenities)
             </span>
           </div>
+        ) : amenityDataStatus === 'SKIPPED_TOO_LONG' ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="px-2 py-0.5 rounded-full bg-ivory border border-border-subtle text-forest-muted font-medium">
+              Corridor amenity check skipped (&gt;35 km corridor)
+            </span>
+          </div>
+        ) : (
+          counts.recordedCount !== undefined && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="px-2 py-0.5 rounded-full bg-ivory border border-border-subtle text-forest font-medium">
+                {counts.recordedCount} amenities
+                {typeof metrics.recordedPerKm === 'number'
+                  ? ` (${metrics.recordedPerKm}/km)`
+                  : ''}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-sage/55 text-forest font-semibold">
+                {counts.openCount} Expected open
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-peach/65 text-forest font-medium">
+                {counts.closedCount} Expected closed
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-ivory border border-border-subtle text-forest-muted">
+                {counts.unknownCount} Unknown
+              </span>
+            </div>
+          )
         )}
 
         <p className="text-[10px] text-forest-muted">
@@ -377,6 +392,7 @@ function RouteComparisonContent({
               route={route}
               index={index}
               isSelected={route.id === selectedRouteId}
+              amenityDataStatus={routeAnalysisMeta?.amenityDataStatus || 'OK'}
               onSelectRoute={onSelectRoute}
               onSelectCorridorAmenity={onSelectCorridorAmenity}
               selectedPlaceId={selectedPlaceId}

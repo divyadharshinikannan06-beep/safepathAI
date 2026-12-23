@@ -1,0 +1,205 @@
+import { badRequest } from '../../utils/errors.js'
+
+/**
+ * Shared validation and normalization utilities across OSM-compatible geocoding providers.
+ */
+
+export function validateSearchParams({ query, limit = 5, bias } = {}) {
+  const normalizedQuery = String(query || '').trim()
+  if (normalizedQuery.length < 2 || normalizedQuery.length > 200) {
+    throw badRequest(
+      'INVALID_QUERY',
+      'Location search query must be between 2 and 200 characters.',
+    )
+  }
+
+  const rawLimit = Number.parseInt(String(limit ?? 5), 10)
+  const clampedLimit = Number.isFinite(rawLimit)
+    ? Math.min(8, Math.max(1, rawLimit))
+    : 5
+
+  let validatedBias = null
+  if (
+    bias &&
+    typeof bias.lat === 'number' &&
+    typeof bias.lng === 'number' &&
+    Number.isFinite(bias.lat) &&
+    Number.isFinite(bias.lng) &&
+    bias.lat >= -90 &&
+    bias.lat <= 90 &&
+    bias.lng >= -180 &&
+    bias.lng <= 180
+  ) {
+    validatedBias = { lat: bias.lat, lng: bias.lng }
+  }
+
+  return { normalizedQuery, clampedLimit, bias: validatedBias }
+}
+
+export function validateReverseCoordinates({ latitude, longitude } = {}) {
+  const lat = Number(latitude)
+  const lng = Number(longitude)
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    throw badRequest(
+      'INVALID_COORDINATES',
+      'Valid latitude (-90..90) and longitude (-180..180) are required for reverse geocoding.',
+    )
+  }
+  return { lat, lng }
+}
+
+export function buildShortLabelFromParts({
+  name = '',
+  road = '',
+  houseNumber = '',
+  locality = '',
+  city = '',
+  country = '',
+  fallback = 'Selected location',
+}) {
+  const parts = []
+  const trimmedName = String(name || '').trim()
+  const trimmedRoad = String(road || '').trim()
+  const trimmedHouse = String(houseNumber || '').trim()
+  const trimmedLocality = String(locality || '').trim()
+  const trimmedCity = String(city || '').trim()
+  const trimmedCountry = String(country || '').trim()
+
+  if (trimmedName) {
+    parts.push(trimmedName)
+  } else if (trimmedRoad) {
+    parts.push(trimmedHouse ? `${trimmedHouse} ${trimmedRoad}` : trimmedRoad)
+  }
+
+  const area = trimmedLocality || trimmedCity
+  if (area && !parts.includes(area)) {
+    parts.push(area)
+  }
+  if (trimmedCountry && !parts.includes(trimmedCountry)) {
+    parts.push(trimmedCountry)
+  }
+
+  if (parts.length > 0) {
+    return parts.join(', ')
+  }
+
+  return String(fallback || 'Selected location')
+    .split(',')
+    .slice(0, 3)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(', ')
+}
+
+export function buildGeneralizedAreaLabel({
+  locality = '',
+  city = '',
+  state = '',
+  fallback = 'Public corridor',
+}) {
+  const parts = [locality, city, state]
+    .map((part) => String(part || '').trim())
+    .filter((part, index, list) => part && list.indexOf(part) === index)
+
+  if (parts.length === 0) {
+    return fallback
+  }
+  return parts.slice(0, 2).join(', ')
+}
+
+function normalizeMatchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\./g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function scoreCandidateRelevance(item, primaryTerms, queryTokens) {
+  let score = 0
+  const normName = normalizeMatchText(item.name)
+  const normDisplay = normalizeMatchText(item.displayName)
+  const normCategory = String(item.category || '').toLowerCase()
+  const normType = String(item.type || '').toLowerCase()
+
+  for (const primary of primaryTerms) {
+    if (!primary) continue
+    if (normName === primary) {
+      score += 120
+    } else if (normName.startsWith(`${primary} `) || normName.includes(primary)) {
+      score += 65
+    } else if (normDisplay.includes(primary)) {
+      score += 25
+    }
+  }
+
+  for (const token of queryTokens) {
+    if (token.length < 2) continue
+    if (normName.includes(token)) {
+      score += 18
+    } else if (normDisplay.includes(token)) {
+      score += 6
+    }
+  }
+
+  if (
+    normCategory === 'place' &&
+    ['suburb', 'neighbourhood', 'quarter', 'city', 'town', 'village', 'locality'].includes(normType)
+  ) {
+    score += 55
+  } else if (normCategory === 'boundary' && normType === 'administrative') {
+    score += 48
+  } else if (
+    normCategory === 'railway' ||
+    (normCategory === 'highway' && normType === 'bus_stop')
+  ) {
+    score += 20
+  } else if (normCategory === 'office' || normCategory === 'building') {
+    score -= 10
+  }
+
+  return score
+}
+
+/**
+ * Deterministically promotes exact locality/suburb/landmark matches ahead of noisy
+ * generic city-name matches when multiple candidates are returned by an upstream engine.
+ */
+export function rankNormalizedGeocodeResults(
+  results,
+  { originalQuery, expandedPrimary = '' } = {},
+) {
+  if (!Array.isArray(results) || results.length <= 1) {
+    return Array.isArray(results) ? results : []
+  }
+
+  const primaryRaw = String(originalQuery || '').split(',')[0]
+  const primaryNormalized = normalizeMatchText(primaryRaw)
+  const expandedNormalized = normalizeMatchText(expandedPrimary)
+  const primaryTerms = [primaryNormalized, expandedNormalized].filter(Boolean)
+
+  const tokenSource = [primaryNormalized, expandedNormalized]
+    .filter(Boolean)
+    .join(' ')
+  const queryTokens = [...new Set(tokenSource.split(' ').filter(Boolean))]
+
+  return results
+    .map((item, idx) => ({
+      item,
+      idx,
+      score: scoreCandidateRelevance(item, primaryTerms, queryTokens),
+    }))
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score
+      return a.idx - b.idx
+    })
+    .map((entry) => entry.item)
+}

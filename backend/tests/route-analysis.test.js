@@ -390,6 +390,9 @@ test('insufficient data and Overpass API outage degrade gracefully without claim
   assert.equal(outageRes.body.routes.length, 1)
   assert.equal(outageRes.body.routes[0].scores.suitabilityScore, null)
   assert.match(outageRes.body.amenityError, /temporarily unavailable/i)
+  const outageReasons = outageRes.body.routes[0].explanation.reasons.join(' ')
+  assert.match(outageReasons, /not treated as zero amenities/i)
+  assert.doesNotMatch(outageReasons, /No mapped shops/i)
 })
 
 test('route analysis rejects invalid departure times and oversized corridor spans cleanly', async () => {
@@ -435,4 +438,7 @@ test('route analysis rejects invalid departure times and oversized corridor span
   assert.equal(longTrip.status, 200)
   assert.equal(longTrip.body.amenityDataStatus, 'SKIPPED_TOO_LONG')
   assert.equal(longTrip.body.recommendationStatus, 'INSUFFICIENT_DATA')
+  const skippedReasons = longTrip.body.routes[0].explanation.reasons.join(' ')
+  assert.match(skippedReasons, /skipped/i)
+  assert.doesNotMatch(skippedReasons, /No mapped shops/i)
 })

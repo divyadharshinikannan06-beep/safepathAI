@@ -79,13 +79,15 @@ function buildRouteDescription(route, index) {
  */
 export function createOsrmService({
   httpClient,
-  nominatimService,
+  geocodingService = null,
+  nominatimService = null,
   endpoints = {},
   minIntervalMs = 250,
   cacheTtlMs = 5 * 60 * 1000,
   nowProvider = () => Date.now(),
   sleepFn,
 }) {
+  const resolvedGeocodingService = geocodingService || nominatimService
   const modeDescriptors = [
     {
       id: 'DRIVE',
@@ -151,14 +153,14 @@ export function createOsrmService({
           `${fieldLabel} query must be between 2 and 300 characters.`,
         )
       }
-      if (!nominatimService) {
+      if (!resolvedGeocodingService) {
         throw badGateway(
           'GEOCODER_UNAVAILABLE',
           'Address geocoding service is not available.',
         )
       }
 
-      const searchResponse = await nominatimService.search({
+      const searchResponse = await resolvedGeocodingService.search({
         query: address,
         limit: 1,
         signal,

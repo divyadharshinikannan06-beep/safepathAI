@@ -7,6 +7,7 @@ import {
   fetchComputedRoutes,
   fetchMapsCapabilities,
   fetchNearbyEssentialServices,
+  reverseGeocodeCoordinates,
   searchOsmLocations,
 } from '../src/services/mapsService.js'
 import {
@@ -59,6 +60,7 @@ test('OSM frontend API helpers call authenticated endpoints with CSRF protection
     assert.deepEqual(caps.supportedTravelModes, [{ id: 'DRIVE', label: 'Drive' }])
 
     await searchOsmLocations({ query: 'Central Library', limit: 5 })
+    await reverseGeocodeCoordinates({ latitude: 13.08, longitude: 80.27 })
     await fetchComputedRoutes({
       origin: { type: 'coordinates', latitude: 13.08, longitude: 80.27 },
       destination: { type: 'address', address: 'Beach Station' },
@@ -78,11 +80,12 @@ test('OSM frontend API helpers call authenticated endpoints with CSRF protection
     })
 
     const postCalls = recordedCalls.filter((c) => c.method === 'POST')
-    assert.equal(postCalls.length, 4)
+    assert.equal(postCalls.length, 5)
     assert.equal(postCalls[0].url, '/api/maps/search')
-    assert.equal(postCalls[1].url, '/api/maps/routes')
-    assert.equal(postCalls[2].url, '/api/maps/places/nearby')
-    assert.equal(postCalls[3].url, '/api/maps/routes/analyze')
+    assert.equal(postCalls[1].url, '/api/maps/reverse')
+    assert.equal(postCalls[2].url, '/api/maps/routes')
+    assert.equal(postCalls[3].url, '/api/maps/places/nearby')
+    assert.equal(postCalls[4].url, '/api/maps/routes/analyze')
     for (const call of postCalls) {
       assert.equal(call.headers['X-CSRF-Token'], 'test-csrf-token')
     }

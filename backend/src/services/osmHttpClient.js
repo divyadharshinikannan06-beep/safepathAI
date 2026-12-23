@@ -213,37 +213,42 @@ export function createOsmHttpClient({
       }
 
       if (!response.ok) {
+        let upstreamError
         if (response.status === 429) {
-          throw tooManyRequests(
+          upstreamError = tooManyRequests(
             'MAPS_RATE_LIMITED',
             `${serviceName} rate limit reached. Please wait a few seconds before trying again.`,
           )
-        }
-        if (response.status === 401 || response.status === 403) {
-          throw badGateway(
+        } else if (
+          response.status === 401 ||
+          response.status === 403 ||
+          response.status === 629
+        ) {
+          upstreamError = badGateway(
             'MAPS_POLICY_ERROR',
-            `${serviceName} rejected the request. Check OSM_USER_AGENT or provider usage policy limits.`,
+            `${serviceName} rejected the request (status ${response.status}). Check provider usage policy or host restrictions.`,
           )
-        }
-        if (response.status === 400) {
-          throw badRequest(
+        } else if (response.status === 400) {
+          upstreamError = badRequest(
             'MAPS_INVALID_REQUEST',
             payload?.message ||
               payload?.error ||
               `${serviceName} could not process the provided search parameters.`,
           )
-        }
-        if (response.status === 504) {
-          throw new AppError(
+        } else if (response.status === 504) {
+          upstreamError = new AppError(
             504,
             'MAPS_TIMEOUT',
             `${serviceName} timed out while processing the request. Please try again.`,
           )
+        } else {
+          upstreamError = badGateway(
+            'MAPS_UPSTREAM_ERROR',
+            `${serviceName} is temporarily unavailable (status ${response.status}). Please try again shortly.`,
+          )
         }
-        throw badGateway(
-          'MAPS_UPSTREAM_ERROR',
-          `${serviceName} is temporarily unavailable (status ${response.status}). Please try again shortly.`,
-        )
+        upstreamError.upstreamStatus = response.status
+        throw upstreamError
       }
 
       if (payload === null) {

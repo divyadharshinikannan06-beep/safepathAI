@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import { reverseGeocodeCoordinates } from '../../services/mapsService'
 import { submitSafetyReport } from '../../services/safetyReportsService'
 import { cn } from '../../utils/cn'
 import {
@@ -73,6 +74,24 @@ export function ReportHazardModal({
         if (!areaLabel.trim()) {
           setAreaLabel('Current neighborhood corridor')
         }
+        reverseGeocodeCoordinates({
+          latitude: nextCoords.latitude,
+          longitude: nextCoords.longitude,
+        })
+          .then((rev) => {
+            const generalized = rev?.result?.areaLabel
+            if (generalized) {
+              setLocationQuery((prev) => prev || generalized)
+              setAreaLabel((prev) =>
+                !prev.trim() || prev === 'Current neighborhood corridor'
+                  ? generalized.slice(0, 90)
+                  : prev,
+              )
+            }
+          })
+          .catch(() => {
+            // Preserve GPS coordinates cleanly if reverse geocoding is unavailable
+          })
       },
     })
   }

@@ -1,4 +1,4 @@
-import { Loader2, LocateFixed, MapPin, Search, X } from 'lucide-react'
+import { Loader2, LocateFixed, MapPin, MapPinned, Search, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { searchOsmLocations } from '../../services/mapsService'
 import { cn } from '../../utils/cn'
@@ -20,6 +20,9 @@ export function LocationSearchField({
   allowCurrentLocation = false,
   onUseCurrentLocation,
   isCurrentLocationSelected = false,
+  allowPickOnMap = false,
+  isPickingOnMap = false,
+  onPickOnMap,
   requestingLocation = false,
   disabled = false,
   errorText = '',
@@ -95,7 +98,7 @@ export function LocationSearchField({
       Boolean(searchError) ||
       results.length > 0 ||
       hasSearched ||
-      (allowCurrentLocation &&
+      ((allowCurrentLocation || allowPickOnMap) &&
         !isCurrentLocationSelected &&
         value.trim().length < 2))
 
@@ -147,7 +150,11 @@ export function LocationSearchField({
         className={cn(
           'flex items-center h-11 px-3 rounded-[var(--radius-md)] bg-ivory border transition-colors',
           'focus-within:bg-surface focus-within:border-muted-green focus-within:ring-2 focus-within:ring-sage',
-          errorText ? 'border-danger-soft' : 'border-border-subtle',
+          isPickingOnMap
+            ? 'border-forest ring-2 ring-sage bg-surface'
+            : errorText
+              ? 'border-danger-soft'
+              : 'border-border-subtle',
           disabled && 'opacity-65',
         )}
       >
@@ -273,6 +280,26 @@ export function LocationSearchField({
                 <span>Use current GPS location</span>
               </button>
             )}
+
+          {allowPickOnMap && !isCurrentLocationSelected && (
+            <button
+              type="button"
+              role="option"
+              aria-selected={isPickingOnMap}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setFocused(false)
+                onPickOnMap?.()
+              }}
+              className="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 text-xs font-semibold text-forest hover:bg-sage/40 transition-colors cursor-pointer border-b border-border-subtle/70"
+            >
+              <MapPinned
+                className="h-4 w-4 text-forest shrink-0"
+                aria-hidden="true"
+              />
+              <span>Pick location on map</span>
+            </button>
+          )}
 
           {searching && (
             <div className="px-3.5 py-3 text-xs text-forest-muted flex items-center gap-2">

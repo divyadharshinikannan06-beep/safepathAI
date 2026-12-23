@@ -15,7 +15,12 @@ function formatKmLabel(meters) {
   return `${(meters / 1000).toFixed(1)} km`
 }
 
-function buildRouteReasons(route, fastestRoute, isSingleRoute) {
+function buildRouteReasons(
+  route,
+  fastestRoute,
+  isSingleRoute,
+  amenityDataStatus = 'OK',
+) {
   const reasons = []
   const { counts, metrics, scores, isFastest, isRecommended, timing } = route
 
@@ -33,7 +38,15 @@ function buildRouteReasons(route, fastestRoute, isSingleRoute) {
     )
   }
 
-  if (counts.recordedCount > 0) {
+  if (amenityDataStatus === 'UNAVAILABLE') {
+    reasons.push(
+      'Corridor amenity availability is unavailable because Overpass could not be reached; missing data is not treated as zero amenities.',
+    )
+  } else if (amenityDataStatus === 'SKIPPED_TOO_LONG') {
+    reasons.push(
+      'Corridor amenity lookup was skipped because this route corridor exceeds 35 km; missing data is not treated as zero amenities.',
+    )
+  } else if (counts.recordedCount > 0) {
     reasons.push(
       `Passes ${counts.recordedCount} recorded OSM corridor amenities (${metrics.recordedPerKm}/km) departing ${timing.departureLocalLabel}: ${counts.openCount} expected open, ${counts.closedCount} expected closed, ${counts.unknownCount} unknown.`,
     )
@@ -130,7 +143,12 @@ export function buildRecommendationExplanations({
   const explainedRoutes = routes.map((route) => ({
     ...route,
     explanation: {
-      reasons: buildRouteReasons(route, fastestRoute, isSingleRoute),
+      reasons: buildRouteReasons(
+        route,
+        fastestRoute,
+        isSingleRoute,
+        amenityDataStatus,
+      ),
       limitations: buildRouteLimitations(route, amenityDataStatus),
     },
   }))

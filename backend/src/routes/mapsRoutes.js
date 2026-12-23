@@ -17,6 +17,7 @@ export function createMapsRouter({
 
   router.get('/capabilities', controller.getCapabilities)
   router.post('/search', controller.searchLocations)
+  router.post('/reverse', controller.reverseLocation)
   router.post('/routes', controller.computeRoutes)
   router.post('/routes/analyze', controller.analyzeRoutes)
   router.post('/places/nearby', controller.searchNearbyPlaces)

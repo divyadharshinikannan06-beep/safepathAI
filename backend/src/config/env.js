@@ -1,4 +1,26 @@
 const ALLOWED_SAME_SITE = new Set(['lax', 'strict', 'none'])
+const SUPPORTED_GEOCODING_PROVIDERS = new Set(['photon', 'nominatim'])
+
+function parseGeocodingProviders(rawValue, isProduction) {
+  if (Array.isArray(rawValue)) {
+    return rawValue
+      .map((item) => String(item || '').trim().toLowerCase())
+      .filter((id) => SUPPORTED_GEOCODING_PROVIDERS.has(id))
+  }
+  const str = rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : ''
+  if (!str) {
+    // Public Nominatim blocks shared cloud IPs (status 629); default hosted production to Photon first.
+    return isProduction ? ['photon', 'nominatim'] : ['nominatim', 'photon']
+  }
+  return [
+    ...new Set(
+      str
+        .split(',')
+        .map((item) => item.trim().toLowerCase())
+        .filter((id) => SUPPORTED_GEOCODING_PROVIDERS.has(id)),
+    ),
+  ]
+}
 
 function parsePositiveInt(rawValue, fallback, min = 1, max = Number.MAX_SAFE_INTEGER) {
   if (rawValue === undefined || rawValue === null || rawValue === '') {
@@ -116,6 +138,16 @@ export function loadConfig(overrides = {}) {
       ).trim(),
     osmContactEmail:
       overrides.osmContactEmail ?? (process.env.OSM_CONTACT_EMAIL || '').trim(),
+    geocodingProviders: parseGeocodingProviders(
+      overrides.geocodingProviders ?? process.env.GEOCODING_PROVIDERS,
+      isProduction,
+    ),
+    photonBaseUrl: (
+      overrides.photonBaseUrl ??
+      (process.env.PHOTON_BASE_URL || 'https://photon.komoot.io')
+    )
+      .trim()
+      .replace(/\/+$/, ''),
     nominatimBaseUrl: (
       overrides.nominatimBaseUrl ??
       (process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org')
@@ -152,7 +184,7 @@ export function loadConfig(overrides = {}) {
     overpassApiUrl: (
       overrides.overpassApiUrl ??
       (process.env.OVERPASS_API_URL ||
-        'https://overpass.openstreetmap.fr/api/interpreter')
+        'https://overpass-api.de/api/interpreter')
     ).trim(),
     overpassFallbackUrls:
       overrides.overpassFallbackUrls !== undefined
@@ -305,6 +337,14 @@ export function validateStartupConfig(config) {
   ) {
     warnings.push(
       'CORS_ORIGINS only allows localhost origins while NODE_ENV=production. Add your hosted frontend origin(s).',
+    )
+  }
+  if (
+    !config.geocodingProviders ||
+    config.geocodingProviders.length === 0
+  ) {
+    warnings.push(
+      'GEOCODING_PROVIDERS contains no recognized provider IDs (supported: photon, nominatim). Address search will be unavailable.',
     )
   }
   if (
