@@ -28,6 +28,8 @@ import { createEmailService } from './services/emailService.js'
 import { createHazardReportService } from './services/hazardReportService.js'
 import { createJourneyService } from './services/journeyService.js'
 import { createGeocodingService } from './services/geocoding/geocodingService.js'
+import { createGeoapifyProvider } from './services/geocoding/providers/geoapifyProvider.js'
+import { createLocationIqProvider } from './services/geocoding/providers/locationIqProvider.js'
 import { createNominatimProvider } from './services/geocoding/providers/nominatimProvider.js'
 import { createPhotonProvider } from './services/geocoding/providers/photonProvider.js'
 import { createOsmHttpClient } from './services/osmHttpClient.js'
@@ -163,6 +165,26 @@ export function createApp({
     fetchImpl: mapsFetch,
   })
   const geocodingProviderFactories = {
+    geoapify: () =>
+      config.geoapifyApiKey
+        ? createGeoapifyProvider({
+            httpClient: osmHttpClient,
+            apiKey: config.geoapifyApiKey,
+            baseUrl: config.geoapifyBaseUrl,
+            minIntervalMs: config.osmMinIntervalMs ?? 250,
+            nowProvider: () => nowProvider().getTime(),
+          })
+        : null,
+    locationiq: () =>
+      config.locationIqApiKey
+        ? createLocationIqProvider({
+            httpClient: osmHttpClient,
+            apiKey: config.locationIqApiKey,
+            baseUrl: config.locationIqBaseUrl,
+            minIntervalMs: config.osmMinIntervalMs ?? 550,
+            nowProvider: () => nowProvider().getTime(),
+          })
+        : null,
     photon: () =>
       createPhotonProvider({
         httpClient: osmHttpClient,

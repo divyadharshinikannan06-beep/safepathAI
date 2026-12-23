@@ -371,3 +371,111 @@ test('all-provider geocoding failure maps cleanly to honest error statuses', asy
   assert.equal(res.status, 429)
   assert.equal(res.body.error.code, 'MAPS_RATE_LIMITED')
 })
+
+test('Geoapify & LocationIQ cloud-permitted adapters auto-prioritize when keyed, normalize results, fall back cleanly, and never expose API keys', async () => {
+  const autoKeyed = loadConfig({
+    nodeEnv: 'production',
+    geoapifyApiKey: 'geoapify_secret_test_key',
+    locationIqApiKey: 'locationiq_secret_test_key',
+  })
+  assert.deepEqual(autoKeyed.geocodingProviders, [
+    'geoapify',
+    'locationiq',
+    'photon',
+    'nominatim',
+  ])
+
+  const requestedUrls = []
+  const { agent, csrf } = await createGeocodingTestHarness({
+    configOverrides: {
+      nodeEnv: 'production',
+      geoapifyApiKey: 'geoapify_secret_test_key',
+      locationIqApiKey: 'locationiq_secret_test_key',
+      geocodingProviders: ['geoapify', 'locationiq', 'photon'],
+    },
+    mapsFetch: async (url) => {
+      const target = String(url)
+      requestedUrls.push(target)
+
+      if (target.includes('api.geoapify.com')) {
+        if (target.includes('/reverse')) {
+          return new Response('Geoapify temporary error', { status: 503 })
+        }
+        return createJsonResponse({
+          results: [
+            {
+              place_id: 'geo_123',
+              name: 'Guindy',
+              suburb: 'Guindy',
+              city: 'Chennai',
+              state: 'Tamil Nadu',
+              country: 'India',
+              country_code: 'in',
+              lat: 13.0067,
+              lon: 80.2206,
+              formatted: 'Guindy, Chennai, Tamil Nadu, India',
+              category: 'administrative',
+              result_type: 'suburb',
+              bbox: [80.19, 12.99, 80.24, 13.03],
+            },
+          ],
+        })
+      }
+
+      if (target.includes('us1.locationiq.com')) {
+        return createJsonResponse({
+          place_id: 'liq_456',
+          osm_type: 'suburb',
+          osm_id: 789,
+          display_name: 'T. Nagar, Chennai, Tamil Nadu, India',
+          lat: '13.0418',
+          lon: '80.2341',
+          address: {
+            suburb: 'T. Nagar',
+            city: 'Chennai',
+            state: 'Tamil Nadu',
+            country: 'India',
+            country_code: 'in',
+          },
+        })
+      }
+
+      return createJsonResponse({ type: 'FeatureCollection', features: [] })
+    },
+  })
+
+  const searchRes = await agent
+    .post('/api/maps/search')
+    .set('Origin', 'http://localhost:5173')
+    .set('X-CSRF-Token', csrf)
+    .send({ query: 'Guindy, Chennai', limit: 3 })
+
+  assert.equal(searchRes.status, 200)
+  assert.equal(searchRes.body.source, 'geoapify')
+  assert.match(searchRes.body.attribution, /Geoapify/)
+  assert.equal(searchRes.body.results[0].name, 'Guindy')
+  assert.deepEqual(searchRes.body.results[0].location, {
+    lat: 13.0067,
+    lng: 80.2206,
+  })
+  assert.ok(requestedUrls[0].includes('apiKey=geoapify_secret_test_key'))
+
+  // Geoapify 503 on reverse should fall back cleanly to LocationIQ without leaking keys
+  const revRes = await agent
+    .post('/api/maps/reverse')
+    .set('Origin', 'http://localhost:5173')
+    .set('X-CSRF-Token', csrf)
+    .send({ latitude: 13.0418, longitude: 80.2341 })
+
+  assert.equal(revRes.status, 200)
+  assert.equal(revRes.body.source, 'locationiq')
+  assert.equal(revRes.body.fallbackUsed, true)
+  assert.match(revRes.body.attribution, /LocationIQ/)
+  assert.equal(revRes.body.result.areaLabel, 'T. Nagar, Chennai')
+
+  const serializedBody = JSON.stringify({
+    s: searchRes.body,
+    r: revRes.body,
+  })
+  assert.doesNotMatch(serializedBody, /secret_test_key/)
+})

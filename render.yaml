@@ -22,11 +22,15 @@ services:
       - key: OSM_USER_AGENT
         value: SafePathAI/1.0 (hosted-production)
       - key: GEOCODING_PROVIDERS
-        value: photon,nominatim
+        value: geoapify,locationiq,photon,nominatim
+      - key: GEOAPIFY_API_KEY
+        sync: false
+      - key: LOCATIONIQ_API_KEY
+        sync: false
       - key: PHOTON_BASE_URL
         value: https://photon.komoot.io
       - key: OVERPASS_API_URL
-        value: https://overpass-api.de/api/interpreter
+        value: https://lz4.overpass-api.de/api/interpreter
       - key: MONGODB_URI
         sync: false
       - key: CORS_ORIGINS

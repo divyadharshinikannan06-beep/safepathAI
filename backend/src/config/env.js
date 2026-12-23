@@ -1,7 +1,16 @@
 const ALLOWED_SAME_SITE = new Set(['lax', 'strict', 'none'])
-const SUPPORTED_GEOCODING_PROVIDERS = new Set(['photon', 'nominatim'])
+const SUPPORTED_GEOCODING_PROVIDERS = new Set([
+  'geoapify',
+  'locationiq',
+  'photon',
+  'nominatim',
+])
 
-function parseGeocodingProviders(rawValue, isProduction) {
+function parseGeocodingProviders(
+  rawValue,
+  isProduction,
+  { hasGeoapifyKey = false, hasLocationIqKey = false } = {},
+) {
   if (Array.isArray(rawValue)) {
     return rawValue
       .map((item) => String(item || '').trim().toLowerCase())
@@ -9,8 +18,13 @@ function parseGeocodingProviders(rawValue, isProduction) {
   }
   const str = rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : ''
   if (!str) {
-    // Public Nominatim blocks shared cloud IPs (status 629); default hosted production to Photon first.
-    return isProduction ? ['photon', 'nominatim'] : ['nominatim', 'photon']
+    const defaults = []
+    if (hasGeoapifyKey) defaults.push('geoapify')
+    if (hasLocationIqKey) defaults.push('locationiq')
+    // Public Nominatim blocks shared cloud IPs (status 629); Photon demo may also drop cloud egress.
+    // Configured cloud-permitted API providers (Geoapify/LocationIQ) take precedence whenever keyed.
+    defaults.push(...(isProduction ? ['photon', 'nominatim'] : ['nominatim', 'photon']))
+    return defaults
   }
   return [
     ...new Set(
@@ -107,6 +121,11 @@ export function loadConfig(overrides = {}) {
     throw new Error('COOKIE_SAME_SITE=none requires COOKIE_SECURE=true')
   }
 
+  const geoapifyApiKey =
+    overrides.geoapifyApiKey ?? (process.env.GEOAPIFY_API_KEY || '').trim()
+  const locationIqApiKey =
+    overrides.locationIqApiKey ?? (process.env.LOCATIONIQ_API_KEY || '').trim()
+
   return {
     nodeEnv,
     isProduction,
@@ -138,9 +157,27 @@ export function loadConfig(overrides = {}) {
       ).trim(),
     osmContactEmail:
       overrides.osmContactEmail ?? (process.env.OSM_CONTACT_EMAIL || '').trim(),
+    geoapifyApiKey,
+    geoapifyBaseUrl: (
+      overrides.geoapifyBaseUrl ??
+      (process.env.GEOAPIFY_BASE_URL || 'https://api.geoapify.com/v1/geocode')
+    )
+      .trim()
+      .replace(/\/+$/, ''),
+    locationIqApiKey,
+    locationIqBaseUrl: (
+      overrides.locationIqBaseUrl ??
+      (process.env.LOCATIONIQ_BASE_URL || 'https://us1.locationiq.com/v1')
+    )
+      .trim()
+      .replace(/\/+$/, ''),
     geocodingProviders: parseGeocodingProviders(
       overrides.geocodingProviders ?? process.env.GEOCODING_PROVIDERS,
       isProduction,
+      {
+        hasGeoapifyKey: Boolean(geoapifyApiKey),
+        hasLocationIqKey: Boolean(locationIqApiKey),
+      },
     ),
     photonBaseUrl: (
       overrides.photonBaseUrl ??
@@ -184,7 +221,7 @@ export function loadConfig(overrides = {}) {
     overpassApiUrl: (
       overrides.overpassApiUrl ??
       (process.env.OVERPASS_API_URL ||
-        'https://overpass-api.de/api/interpreter')
+        'https://lz4.overpass-api.de/api/interpreter')
     ).trim(),
     overpassFallbackUrls:
       overrides.overpassFallbackUrls !== undefined
@@ -344,7 +381,7 @@ export function validateStartupConfig(config) {
     config.geocodingProviders.length === 0
   ) {
     warnings.push(
-      'GEOCODING_PROVIDERS contains no recognized provider IDs (supported: photon, nominatim). Address search will be unavailable.',
+      'GEOCODING_PROVIDERS contains no recognized provider IDs (supported: geoapify, locationiq, photon, nominatim). Address search will be unavailable.',
     )
   }
   if (

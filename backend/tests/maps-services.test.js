@@ -536,7 +536,7 @@ test('Overpass service falls back cleanly when primary Overpass returns 502/HTML
     mapsFetch: async (url) => {
       const target = String(url)
       attemptedUrls.push(target)
-      if (target.includes('overpass-api.de') && !target.includes('lz4.')) {
+      if (target.includes('lz4.overpass-api.de')) {
         return new Response('<html>502 Bad Gateway</html>', {
           status: 502,
           headers: { 'Content-Type': 'text/html' },
@@ -565,14 +565,14 @@ test('Overpass service falls back cleanly when primary Overpass returns 502/HTML
 
   assert.equal(res.status, 200)
   assert.equal(attemptedUrls.length, 2)
-  assert.equal(attemptedUrls[0], 'https://overpass-api.de/api/interpreter')
-  assert.equal(attemptedUrls[1], 'https://lz4.overpass-api.de/api/interpreter')
-  assert.equal(res.body.providerHost, 'lz4.overpass-api.de')
+  assert.equal(attemptedUrls[0], 'https://lz4.overpass-api.de/api/interpreter')
+  assert.equal(attemptedUrls[1], 'https://overpass-api.de/api/interpreter')
+  assert.equal(res.body.providerHost, 'overpass-api.de')
   assert.equal(res.body.places[0].name, 'Mirror Hospital')
   assert.equal(res.body.places[0].openingLabel, 'Unknown')
   assert.equal(res.body.places[0].openingReason, 'MISSING_TAG')
 
-  // When primary FOSSGIS instance returns 429, skip lz4 alias and try independent private.coffee mirror
+  // When primary FOSSGIS instance returns 429, skip overpass-api.de alias and try independent private.coffee mirror
   const rateLimitAttempted = []
   const { app: rateApp } = await createOsmTestHarness({
     mapsFetch: async (url) => {
@@ -602,7 +602,7 @@ test('Overpass service falls back cleanly when primary Overpass returns 502/HTML
     .send({ latitude: 13.08, longitude: 80.27, categories: ['hospital'] })
   assert.equal(rateFallbackRes.status, 200)
   assert.deepEqual(rateLimitAttempted, [
-    'https://overpass-api.de/api/interpreter',
+    'https://lz4.overpass-api.de/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
   ])
   assert.equal(rateFallbackRes.body.providerHost, 'overpass.private.coffee')

@@ -6,10 +6,10 @@ const require = createRequire(import.meta.url)
 const OpeningHours = require('opening_hours')
 const tzLookup = require('@photostructure/tz-lookup')
 
-const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
+const DEFAULT_OVERPASS_URL = 'https://lz4.overpass-api.de/api/interpreter'
 const PUBLIC_OVERPASS_MIRRORS = Object.freeze([
-  'https://overpass-api.de/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ])
 

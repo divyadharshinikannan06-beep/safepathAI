@@ -36,6 +36,7 @@ export function LocationSearchField({
   const [results, setResults] = useState([])
   const [hasSearched, setHasSearched] = useState(false)
   const [searchError, setSearchError] = useState('')
+  const [searchAttribution, setSearchAttribution] = useState('')
   const [activeIndex, setActiveIndex] = useState(-1)
 
   const runExplicitSearch = async () => {
@@ -62,6 +63,9 @@ export function LocationSearchField({
       })
       const items = Array.isArray(response?.results) ? response.results : []
       setResults(items)
+      setSearchAttribution(
+        typeof response?.attribution === 'string' ? response.attribution : '',
+      )
       setHasSearched(true)
     } catch (error) {
       setResults([])
@@ -356,6 +360,12 @@ export function LocationSearchField({
                 </button>
               )
             })}
+
+          {!searching && results.length > 0 && searchAttribution && (
+            <div className="px-3.5 py-1.5 text-[10px] text-forest-muted bg-ivory/80 border-t border-border-subtle/70">
+              {searchAttribution}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -98,6 +98,83 @@ export function buildShortLabelFromParts({
     .join(', ')
 }
 
+function normalizeNominatimBounds(rawBox) {
+  if (!Array.isArray(rawBox) || rawBox.length !== 4) return null
+  const south = Number.parseFloat(rawBox[0])
+  const north = Number.parseFloat(rawBox[1])
+  const west = Number.parseFloat(rawBox[2])
+  const east = Number.parseFloat(rawBox[3])
+  if (
+    !Number.isFinite(south) ||
+    !Number.isFinite(north) ||
+    !Number.isFinite(west) ||
+    !Number.isFinite(east)
+  ) {
+    return null
+  }
+  return { south, west, north, east }
+}
+
+/**
+ * Normalizes Nominatim / LocationIQ jsonv2 location items into SafePath's unified schema.
+ */
+export function normalizeNominatimStyleItem(item, providerId = 'nominatim') {
+  const lat = Number.parseFloat(item?.lat)
+  const lng = Number.parseFloat(item?.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null
+  }
+
+  const osmType = item.osm_type || 'node'
+  const osmId = item.osm_id || item.place_id || `${lat}-${lng}`
+  const addr = item.address || {}
+  const locality =
+    addr.suburb ||
+    addr.neighbourhood ||
+    addr.town ||
+    addr.village ||
+    addr.county ||
+    ''
+  const city = addr.city || addr.town || addr.state_district || ''
+
+  const shortLabel = buildShortLabelFromParts({
+    name: typeof item.name === 'string' ? item.name : '',
+    road: addr.road || '',
+    houseNumber: addr.house_number || '',
+    locality,
+    city,
+    country: addr.country || '',
+    fallback: item.display_name || 'Selected location',
+  })
+
+  const areaLabel = buildGeneralizedAreaLabel({
+    locality: addr.suburb || addr.neighbourhood || addr.town || addr.village || '',
+    city: addr.city || addr.state_district || addr.county || '',
+    state: addr.state || '',
+    fallback: shortLabel.split(',')[0] || 'Public corridor',
+  })
+
+  return {
+    id: `${providerId}-${osmType}-${osmId}`,
+    placeId: item.place_id ? String(item.place_id) : `${osmType}-${osmId}`,
+    provider: providerId,
+    osmType,
+    osmId: item.osm_id || null,
+    name:
+      (typeof item.name === 'string' && item.name.trim()) ||
+      shortLabel.split(',')[0] ||
+      'Selected location',
+    displayName: item.display_name || shortLabel,
+    shortLabel,
+    areaLabel,
+    category: item.category || item.class || null,
+    type: item.type || null,
+    countryCode: addr.country_code || null,
+    location: { lat, lng },
+    boundingBox: normalizeNominatimBounds(item.boundingbox),
+  }
+}
+
 export function buildGeneralizedAreaLabel({
   locality = '',
   city = '',
